@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>FlowSpace Reading</title>
+    <link rel="stylesheet" href="./reading/styles.css?v=20260608s" />
+  </head>
+  <body>
+    <div class="bg"><video id="v" muted autoplay loop playsinline webkit-playsinline></video></div>
+    <div class="overlay"></div>
+    <div id="ui" class="ui ui-active">
+      <div class="top-zone" id="top-zone"></div>
+
+      <div class="center">
+        <div class="card-stack">
+        <div class="card" id="card">
+          <div class="card-inner">
+            <div class="head">
+              <div>
+                <div class="kicker" id="kicker">CH 1</div>
+                <div class="h1" id="h1"></div>
+              </div>
+              <div class="pct" id="pct">0%</div>
+            </div>
+
+            <div class="reader" id="reader">
+              <div class="reader-inner">
+                <canvas id="fxCanvas" class="fx-canvas"></canvas>
+                <canvas id="fxAsh" class="fx-ash"></canvas>
+                <div id="fxText1" class="fx-text l1 para font-sans"></div>
+                <div id="fxText2" class="fx-text l2 para font-sans"></div>
+                <div id="fxText3" class="fx-text l3 para font-sans"></div>
+                <div id="fxText4" class="fx-text l4 para font-sans"></div>
+                <div id="fxText5" class="fx-text l5 para font-sans"></div>
+                <div class="para font-sans" id="para"></div>
+              </div>
+            </div>
+
+            <div class="foot">
+              <button id="prev" class="foot-btn" type="button">上一章</button>
+              <div class="bar"><div id="bar" class="bar-fill"></div></div>
+              <button id="next" class="foot-btn" type="button">下一章</button>
+            </div>
+          </div>
+        </div>
+        <div class="card card-next" id="card-next" aria-hidden="true">
+          <div class="card-inner">
+            <div class="head">
+              <div>
+                <div class="kicker" id="kicker-next">CH 1</div>
+                <div class="h1" id="h1-next"></div>
+              </div>
+              <div class="pct" id="pct-next">0%</div>
+            </div>
+            <div class="reader">
+              <div class="reader-inner">
+                <div class="para font-sans" id="para-next"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </div>
+
+      <div class="bottom">
+        <div id="toolbar" class="toolbar">
+          <div id="sheet-handle" class="sheet-handle">
+            <div class="sheet-bar"></div>
+          </div>
+          <div class="sheet-body">
+            <div class="sheet-scroll">
+              <div class="more-inline">
+                <div class="sub-block" data-sub="theme">
+                  <div class="theme-head">
+                    <button id="theme-back" class="theme-nav" type="button"><span style="display:inline-block;transform:rotate(180deg)">➜</span></button>
+                    <span class="theme-title">日间主题</span>
+                    <button id="theme-add" class="theme-nav" type="button"><span class="theme-plus">+</span></button>
+                  </div>
+                  <div class="theme-grid">
+                    <button id="theme-bright" class="theme-card" type="button">
+                      <div class="theme-top">
+                        <div class="theme-dot" style="background:#3b82f6"></div>
+                        <div style="flex:1"></div>
+                        <div class="theme-kebab">⋯</div>
+                      </div>
+                      <div class="theme-bottom">
+                        <div class="theme-name">亮色主题</div>
+                        <div class="theme-sub">清墨</div>
+                      </div>
+                      <div class="theme-check">✓</div>
+                    </button>
+                    <button id="theme-girl" class="theme-card" type="button">
+                      <div class="theme-top">
+                        <div class="theme-dot" style="background:#0f3a35"></div>
+                        <div style="flex:1"></div>
+                        <div class="theme-kebab">⋯</div>
+                      </div>
+                      <div class="theme-bottom">
+                        <div class="theme-name">少女和羊</div>
+                        <div class="theme-sub">清墨</div>
+                      </div>
+                      <div class="theme-check">✓</div>
+                    </button>
+                    <button id="theme-zen" class="theme-card" type="button" style="grid-column: 1 / -1;">
+                      <div class="theme-top">
+                        <div class="theme-dot" style="background:#e08a3c"></div>
+                        <div style="flex:1"></div>
+                        <div class="theme-kebab">⋯</div>
+                      </div>
+                      <div class="theme-bottom">
+                        <div class="theme-name">和风物语</div>
+                        <div class="theme-sub">清墨</div>
+                      </div>
+                      <div class="theme-check">✓</div>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="sub-block" data-sub="blur">
+                  <div class="more-block">
+                    <span class="more-label">背景雾化</span>
+                    <div class="srow">
+                      <span class="label">Blur</span>
+                      <input id="blur" class="slider" type="range" min="0" max="26" step="1" value="10" />
+                      <span id="val-blur" class="val">10</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="sub-block" data-sub="opacity">
+                  <div class="more-block">
+                    <span class="more-label">小说透明度</span>
+                    <div class="srow">
+                      <span class="label">Alpha</span>
+                      <input id="opacity" class="slider" type="range" min="0" max="15" step="1" value="5" />
+                      <span id="val-opacity" class="val">5</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="sub-block" data-sub="noise">
+                  <div class="more-block">
+                    <div id="sound-menu" class="sound-menu" aria-hidden="true">
+                      <div class="sound-menu-head">
+                        <button id="sound-back" class="sound-menu-back" type="button">‹</button>
+                        <span class="sound-menu-title">选择音乐</span>
+                        <span id="sound-current" class="sound-current-inline">关闭</span>
+                        <button id="sound-stop" class="sound-menu-stop" type="button">停播</button>
+                        <button id="sound-close" class="sound-menu-close" type="button">×</button>
+                      </div>
+                      <div id="sound-list" class="sound-list"></div>
+                    </div>
+                    <div class="srow">
+                      <span class="label">音量</span>
+                      <input id="noise" class="slider" type="range" min="0" max="100" step="1" value="0" />
+                      <span id="val-noise" class="val">0</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="sub-block" data-sub="font">
+                  <div class="more-block">
+                    <span class="more-label">字体</span>
+                    <div class="fontseg">
+                      <button id="font-hand" class="fontbtn" type="button"><span class="cn">文楷</span><span class="en">WENKAI</span></button>
+                      <button id="font-noto-sans" class="fontbtn" type="button"><span class="cn">Noto 黑</span><span class="en">NOTO</span></button>
+                      <button id="font-han-sans" class="fontbtn" type="button"><span class="cn">思源黑</span><span class="en">HAN S</span></button>
+                      <button id="font-sans" class="fontbtn active" type="button"><span class="cn">Flow 黑</span><span class="en">FLOW</span></button>
+                      <button id="font-han-serif" class="fontbtn" type="button"><span class="cn">思源宋</span><span class="en">HAN R</span></button>
+                      <button id="font-serif" class="fontbtn" type="button"><span class="cn">Flow 宋</span><span class="en">FLOW</span></button>
+                      <button id="font-mono" class="fontbtn" type="button"><span class="cn">等宽</span><span class="en">MONO</span></button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="sub-block" data-sub="typo">
+                  <div class="more-row">
+                    <span class="more-label">字号</span>
+                    <button id="typo-size" class="more-chip" type="button">15</button>
+                    <span style="flex:1"></span>
+                    <span class="more-label">行距</span>
+                    <button id="typo-line" class="more-chip" type="button">1.8</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="panel-detail" class="panel">
+                <div class="panel-inner">
+                  <div class="drow"><span class="dlabel">阅读进度</span><span class="dval" id="d-progress">0%</span></div>
+                  <div class="drow"><span class="dlabel">当前章节</span><span class="dval" id="d-chapter">CH 1</span></div>
+                  <div class="drow"><span class="dlabel">字号 / 行距</span><span class="dval" id="d-typo">15 / 1.8</span></div>
+                </div>
+              </div>
+
+              <div id="panel-list" class="panel">
+                <div class="panel-inner">
+                  <div class="list-head">
+                    <span class="list-title">目录</span>
+                    <span class="list-sub">选择一章开始夜读</span>
+                  </div>
+                  <div id="chapters" class="list"></div>
+                </div>
+              </div>
+
+              <div id="panel-search" class="panel">
+                <div class="panel-inner search-panel">
+                  <div class="search-bar">
+                    <span class="search-ic" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><path d="M10.5 18a7.5 7.5 0 1 1 0-15a7.5 7.5 0 0 1 0 15z" /><path d="M16.5 16.5 21 21" /></svg>
+                    </span>
+                    <input id="search-input" class="search-input" type="search" placeholder="输入关键词…" />
+                    <button id="search-clear" class="search-clear" type="button">×</button>
+                    <button id="search-go" class="search-go" type="button">搜索</button>
+                  </div>
+                  <div class="search-row">
+                    <span id="search-status" class="search-status"> </span>
+                    <span style="flex:1"></span>
+                    <span id="search-pos" class="search-pos"> </span>
+                    <button id="search-prev" class="search-navbtn" type="button">↑</button>
+                    <button id="search-next" class="search-navbtn" type="button">↓</button>
+                  </div>
+                  <div id="search-results" class="search-results"></div>
+                </div>
+              </div>
+
+              <div id="panel-tune" class="panel">
+                <div class="panel-inner">
+                  <div class="sheet-grid">
+                  <button id="act-theme" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-3 4-6 7-6 11a6 6 0 0 0 12 0c0-4-3-7-6-11z"/></svg>
+                    </span>
+                    <span class="sheet-txt">主题</span>
+                  </button>
+                  <button id="act-blur" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h12a3 3 0 0 0 0-6 5 5 0 0 0-9.6-1.8A4 4 0 0 0 7 18z"/></svg>
+                    </span>
+                    <span class="sheet-txt">背景雾化</span>
+                  </button>
+                  <button id="act-opacity" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-3 4-6 7-6 11a6 6 0 0 0 12 0c0-4-3-7-6-11z"/></svg>
+                    </span>
+                    <span class="sheet-txt">透明度</span>
+                  </button>
+                  <button id="act-noise" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h10" /><path d="M4 14h16" /><path d="M4 18h12" /></svg>
+                    </span>
+                    <span class="sheet-txt">白噪音</span>
+                  </button>
+                  <button id="act-font" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16" /><path d="M7 19l5-14 5 14" /><path d="M9.5 13h5" /></svg>
+                    </span>
+                    <span class="sheet-txt">字体</span>
+                  </button>
+                  <button id="act-size" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16" /><path d="M7 7v12" /><path d="M17 7v12" /></svg>
+                    </span>
+                    <span class="sheet-txt">字号</span>
+                  </button>
+                  <button id="act-para" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12" /><path d="M6 12h12" /><path d="M6 17h12" /></svg>
+                    </span>
+                    <span class="sheet-txt">行段</span>
+                  </button>
+                  <button id="act-locate" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.8 5.3L19 9l-5.2 1.7L12 16l-1.8-5.3L5 9l5.2-1.7L12 2z" /></svg>
+                    </span>
+                    <span class="sheet-txt">定位</span>
+                  </button>
+                  <button id="act-page" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10" /><path d="M7 12h10" /><path d="M7 18h10" /></svg>
+                    </span>
+                    <span class="sheet-txt">上下翻页</span>
+                  </button>
+                  <button id="act-sim" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4z" /><path d="M8 6V4h8v2" /></svg>
+                    </span>
+                    <span class="sheet-txt">仿真翻页</span>
+                  </button>
+                  <button id="act-search" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 18a7.5 7.5 0 1 1 0-15a7.5 7.5 0 0 1 0 15z" /><path d="M16.5 16.5 21 21" /></svg>
+                    </span>
+                    <span class="sheet-txt">全文搜索</span>
+                  </button>
+                  <button id="act-statusbar" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14" /><path d="M7 6h10" /><path d="M5 10v8h14v-8" /></svg>
+                    </span>
+                    <span class="sheet-txt">状态栏</span>
+                  </button>
+                  <button id="act-navbar" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14v12H5z" /><path d="M7 17h10" /><path d="M7 15h2" /><path d="M15 15h2" /></svg>
+                    </span>
+                    <span class="sheet-txt">手机导航</span>
+                  </button>
+                  <button id="act-awake" class="sheet-item" type="button">
+                    <span class="sheet-ic">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2" /><path d="M4.5 5.5l1.4 1.4" /><path d="M19.5 5.5l-1.4 1.4" /><path d="M6 12a6 6 0 1 1 12 0" /><path d="M8 12h8" /><path d="M12 12v6" /></svg>
+                    </span>
+                    <span class="sheet-txt">屏幕常亮</span>
+                  </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="sheet-tabs">
+              <button id="tab-detail" class="sheet-tab" type="button">详情</button>
+              <button id="tab-catalog" class="sheet-tab" type="button">目录</button>
+              <button id="tab-more" class="sheet-tab on" type="button">更多</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="mask" class="mask"></div>
+    </div>
+    <div id="playmask" class="playmask"><button id="playbtn" class="playbtn" type="button">Play</button></div>
+    <svg width="0" height="0" style="position:absolute;left:-9999px;top:-9999px;">
+      <filter id="smokeFx1" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+        <feTurbulence id="fx-turb-1" type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="2" result="noise" />
+        <feMorphology in="SourceGraphic" operator="dilate" radius="0.07" result="m" />
+        <feDisplacementMap id="fx-disp-1" in="m" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feGaussianBlur id="fx-blur-1" in="d" stdDeviation="0" result="b" />
+      </filter>
+      <filter id="smokeFx2" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+        <feTurbulence id="fx-turb-2" type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="5" result="noise" />
+        <feMorphology in="SourceGraphic" operator="dilate" radius="0.07" result="m" />
+        <feDisplacementMap id="fx-disp-2" in="m" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feGaussianBlur id="fx-blur-2" in="d" stdDeviation="0" result="b" />
+      </filter>
+      <filter id="smokeFx3" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+        <feTurbulence id="fx-turb-3" type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="9" result="noise" />
+        <feMorphology in="SourceGraphic" operator="dilate" radius="0.07" result="m" />
+        <feDisplacementMap id="fx-disp-3" in="m" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feGaussianBlur id="fx-blur-3" in="d" stdDeviation="0" result="b" />
+      </filter>
+      <filter id="smokeFx4" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+        <feTurbulence id="fx-turb-4" type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="13" result="noise" />
+        <feMorphology in="SourceGraphic" operator="dilate" radius="0.07" result="m" />
+        <feDisplacementMap id="fx-disp-4" in="m" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feGaussianBlur id="fx-blur-4" in="d" stdDeviation="0" result="b" />
+      </filter>
+      <filter id="smokeFx5" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB">
+        <feTurbulence id="fx-turb-5" type="fractalNoise" baseFrequency="0.012 0.018" numOctaves="2" seed="21" result="noise" />
+        <feMorphology in="SourceGraphic" operator="dilate" radius="0.07" result="m" />
+        <feDisplacementMap id="fx-disp-5" in="m" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" result="d" />
+        <feGaussianBlur id="fx-blur-5" in="d" stdDeviation="0" result="b" />
+      </filter>
+    </svg>
+
+    <script>
+      const STORAGE_KEY = 'flowspace.reading.v1'
+      const state = { mode: 'rain', themePreset: 'bright', blur: 10, glassOpacity: 0.05, soundId: '', noise: 0, font: 'sans', fontSize: 15, lineHeight: 1.8, chapterIndex: 0, progress: 0, pageIndex: 0, flipMode: true, simPage: false, hideStatusBar: false, hideNavBar: false, keepAwake: false }
+
+      const uiRoot = document.getElementById('ui')
+      const topZone = document.getElementById('top-zone')
+      const vid = document.getElementById('v')
+      const reader = document.getElementById('reader')
+      const para = document.getElementById('para')
+      const paraNext = document.getElementById('para-next')
+      const card = document.getElementById('card')
+      const cardNext = document.getElementById('card-next')
+      const kickerNext = document.getElementById('kicker-next')
+      const h1Next = document.getElementById('h1-next')
+      const pctNext = document.getElementById('pct-next')
+      const fxCanvas = document.getElementById('fxCanvas')
+      const fxAsh = document.getElementById('fxAsh')
+      const fxText1 = document.getElementById('fxText1')
+      const fxText2 = document.getElementById('fxText2')
+      const fxText3 = document.getElementById('fxText3')
+      const fxText4 = document.getElementById('fxText4')
+      const fxText5 = document.getElementById('fxText5')
+      const fxTexts = [fxText1, fxText2, fxText3, fxText4, fxText5]
+      const fxTurbs = [document.getElementById('fx-turb-1'), document.getElementById('fx-turb-2'), document.getElementById('fx-turb-3'), document.getElementById('fx-turb-4'), document.getElementById('fx-turb-5')]
+      const fxDisps = [document.getElementById('fx-disp-1'), document.getElementById('fx-disp-2'), document.getElementById('fx-disp-3'), document.getElementById('fx-disp-4'), document.getElementById('fx-disp-5')]
+      const fxBlurs = [document.getElementById('fx-blur-1'), document.getElementById('fx-blur-2'), document.getElementById('fx-blur-3'), document.getElementById('fx-blur-4'), document.getElementById('fx-blur-5')]
+      const h1 = document.getElementById('h1')
+      const kicker = document.getElementById('kicker')
+      const pct = document.getElementById('pct')
+      const bar = document.getElementById('bar')
+      const prev = document.getElementById('prev')
+      const next = document.getElementById('next')
+      const toolbar = document.getElementById('toolbar')
+      const mask = document.getElementById('mask')
+
+      const sheetHandle = document.getElementById('sheet-handle')
+      const actTheme = document.getElementById('act-theme')
+      const actBlur = document.getElementById('act-blur')
+      const actOpacity = document.getElementById('act-opacity')
+      const actNoise = document.getElementById('act-noise')
+      const actFont = document.getElementById('act-font')
+      const actSize = document.getElementById('act-size')
+      const actPara = document.getElementById('act-para')
+      const actLocate = document.getElementById('act-locate')
+      const actPage = document.getElementById('act-page')
+      const actSim = document.getElementById('act-sim')
+      const actSearch = document.getElementById('act-search')
+      const actStatusBar = document.getElementById('act-statusbar')
+      const actNavBar = document.getElementById('act-navbar')
+      const actAwake = document.getElementById('act-awake')
+
+      const tabDetail = document.getElementById('tab-detail')
+      const tabCatalog = document.getElementById('tab-catalog')
+      const tabMore = document.getElementById('tab-more')
+      const dProgress = document.getElementById('d-progress')
+      const dChapter = document.getElementById('d-chapter')
+      const dTypo = document.getElementById('d-typo')
+      const modeRain = document.getElementById('mode-rain')
+      const modeStar = document.getElementById('mode-star')
+      const themeBack = document.getElementById('theme-back')
+      const themeAdd = document.getElementById('theme-add')
+      const themeBright = document.getElementById('theme-bright')
+      const themeGirl = document.getElementById('theme-girl')
+      const themeZen = document.getElementById('theme-zen')
+      const typoSize = document.getElementById('typo-size')
+      const typoLine = document.getElementById('typo-line')
+
+      const blur = document.getElementById('blur')
+      const opacity = document.getElementById('opacity')
+      const noise = document.getElementById('noise')
+      const valBlur = document.getElementById('val-blur')
+      const valOpacity = document.getElementById('val-opacity')
+      const valNoise = document.getElementById('val-noise')
+
+      const btnFontHand = document.getElementById('font-hand')
+      const btnFontSerif = document.getElementById('font-serif')
+      const btnFontSans = document.getElementById('font-sans')
+      const btnFontNotoSans = document.getElementById('font-noto-sans')
+      const btnFontHanSans = document.getElementById('font-han-sans')
+      const btnFontHanSerif = document.getElementById('font-han-serif')
+      const btnFontMono = document.getElementById('font-mono')
+
+      const panelList = document.getElementById('panel-list')
+      const panelTune = document.getElementById('panel-tune')
+      const panelDetail = document.getElementById('panel-detail')
+      const panelSearch = document.getElementById('panel-search')
+
+      const searchInput = document.getElementById('search-input')
+      const searchClear = document.getElementById('search-clear')
+      const searchGo = document.getElementById('search-go')
+      const searchPrev = document.getElementById('search-prev')
+      const searchNext = document.getElementById('search-next')
+      const searchStatus = document.getElementById('search-status')
+      const searchPos = document.getElementById('search-pos')
+      const searchResults = document.getElementById('search-results')
+
+      const playmask = document.getElementById('playmask')
+      const playbtn = document.getElementById('playbtn')
+
+      const sampleChapters = [
+        { title: '雨声是时间的纹理', text: '雨落在窗外，像把世界轻轻按下静音键。你翻到这一页，像回到一段不必解释的呼吸。把注意力放在句子之间的空隙里——那里住着真正的宁静。\n\n今天的你，不需要做得更好，只需要更清楚：想留下些什么，想放下什么。\n\n【特效评估段落】这一段故意写得更长、更密，方便观察“原地蒸发/向上消散/左右轻扩散”的层次：\n雾起时，字先裂成细长的笔画条，再在原地轻轻松散；每一片碎痕的速度都不一样，有的先淡、有的后淡，于是看起来不乱。\n\n风、雾、香、影、光——交错、重叠、散开、回收；一行行文字像被热气蒸腾，边缘微微模糊，随后向上飘散。\n\n为了测试不同笔画：清晰/模糊/细腻/繁复/轻盈/沉静；也放入一些更复杂的字：鬱、蘭、繾綣、龘、靄、瀲。\n\n数字与标点也一起测试：12345（括号）《书名号》“引号”……——；长——长——长——句——子——用——来——看——断——裂——与——雾——化。' },
+        { title: '雪的白，替你整理思绪', text: '雪并不急着覆盖一切，它只是慢慢地把杂音变软。阅读是另一种冥想：眼睛走过文字，心却在更远处缓慢转身。\n\n如果你愿意，把这段文字当作一盏小灯，照亮你仍未命名的心情。\n\n【特效评估段落】这里用更密集的短句与换行，方便看每一行“蒸发”的节奏差异：\n第一行：轻。\n第二行：更轻。\n第三行：像雾。\n第四行：像香。\n第五行：像呼吸。\n\n当你翻页——旧字原地松开，碎片速度各异；新字从雾里回到纸面，慢慢聚合成完整的句子。' },
+        { title: '你与世界之间的微光', text: '当你把注意力交给一行字，世界就会还你一片更清澈的黑。此刻无需结论，也无需把故事读完。你只要在这里，和自己相处。\n\n读到哪里都可以，重要的是你愿意停下来。\n\n【特效评估段落】这一段放入更长的连续文字（没有太多换行），用于观察“原地雾化”是否会糊成一团：\n你看着字慢慢散开，像烟从纸面升起；不是爆炸式的碎裂，而是温柔的蒸发。每层碎片的消散速度不一致，于是层次分明：快的先走，慢的留一点尾韵。\n\n最后一段用于对比：短、快、利。\n再来一段：慢、柔、缓。' }
+      ]
+
+      const loadingChapters = [{ title: '', text: '加载中…' }]
+      let chapters = loadingChapters
+      window.sampleChapters = sampleChapters
+      const setChapters = (arr) => { chapters = Array.isArray(arr) ? arr : []; window.chapters = chapters }
+      window.setChapters = setChapters
+      setChapters(loadingChapters)
+      window.__activeBookId = ''
+      window.__activeBookMeta = null
+      window.__activeBookText = ''
+      window.__activeBookChapters = []
+
+      const chapterCount = () => (Array.isArray(chapters) ? chapters.length : 0)
+      const chapterAt = (i) => {
+        const n = chapterCount()
+        if (!n) return null
+        const idx = Math.max(0, Number(i) || 0) % n
+        return chapters[idx] || null
+      }
+      const getChapterTitle = (i) => {
+        const c = chapterAt(i)
+        return c && c.title ? String(c.title) : ''
+      }
+      const getChapterText = (i) => {
+        const c = chapterAt(i)
+        if (!c) return ''
+        if (typeof c.text === 'string') return c.text
+        const bid = String(window.__activeBookId || (window.__activeBookMeta && window.__activeBookMeta.book_id) || '')
+        try {
+          if (window.FlowBooks && typeof window.FlowBooks.getCachedChapterText === 'function') {
+            const cached = window.FlowBooks.getCachedChapterText(bid, i)
+            if (cached) return cached
+          }
+        } catch (_) {}
+        const pv = (c && c.preview !== undefined && c.preview !== null) ? String(c.preview || '') : ''
+        if (pv) return pv
+        try {
+          if (window.FlowBooks && typeof window.FlowBooks.loadChapterText === 'function' && bid) {
+            window.FlowBooks.loadChapterText(bid, i).catch(() => {})
+          }
+        } catch (_) {}
+        const t = String(window.__activeBookText || '')
+        const s = Math.max(0, Number(c.start_offset) || 0)
+        const e = Math.max(s, Number(c.end_offset) || 0)
+        if (t) return t.slice(s, Math.min(e, t.length))
+        return '正文加载中…'
+      }
+      window.getChapterTitle = getChapterTitle
+      window.getChapterText = getChapterText
+      window.chapterCount = chapterCount
+
+      const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0))
+      const srcFor = (mode) => mode === 'rain' ? './video/窗外新雨.mp4' : './video/新雪.mp4'
+
+      const presetToNoise = (key) => {
+        if (key === 'light') return 0.06
+        if (key === 'mid') return 0.1
+        if (key === 'strong') return 0.14
+        return 0
+      }
+
+      let fxRunning = false
+
+      const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
+      const easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+      const rand = (a, b) => a + (b - a) * Math.random()
+      const FX_PERF_LOW = (() => {
+        const hc = Number(navigator.hardwareConcurrency || 0)
+        const dm = Number(navigator.deviceMemory || 0)
+        if (dm && dm <= 4) return true
+        if (hc && hc <= 4) return true
+        return false
+      })()
+      let ashOff = null
+      let ashOc = null
+    </script>
+    <script src="./reading/db.js?v=20260608s"></script>
+    <script src="./reading/txt_indexer.js?v=20260608s"></script>
+    <script src="./reading/books.js?v=20260608s"></script>
+    <script src="./reading/paginate.js?v=20260608s"></script>
+    <script src="./reading/fx.js?v=20260608s"></script>
+    <script src="./reading/storage.js?v=20260608s"></script>
+    <script src="./reading/sounds_manifest.js?v=20260608s"></script>
+    <script src="./reading/app.js?v=20260608s"></script>
+  </body>
+</html>

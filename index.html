@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>FlowSpace</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&amp;family=Noto+Serif:wght@400;600&amp;family=Space+Grotesk:wght@300;400;500;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+    <script src="https://xemantic.github.io/shader-web-background/dist/shader-web-background.min.js"></script>
+    <script type="x-shader/x-fragment" id="RainShader">
+        precision highp float;
+
+        uniform vec3 iResolution;
+        uniform float iTime;
+        uniform vec4 iMouse;
+        uniform sampler2D iChannel0;
+        uniform float uBlur;
+
+        #define S(a, b, t) smoothstep(a, b, t)
+        #define texture texture2D
+
+        vec3 N13(float p) {
+          vec3 p3 = fract(vec3(p) * vec3(.1031,.11369,.13787));
+          p3 += dot(p3, p3.yzx + 19.19);
+          return fract(vec3((p3.x + p3.y)*p3.z, (p3.x+p3.z)*p3.y, (p3.y+p3.z)*p3.x));
+        }
+
+        float N(float t) {
+          return fract(sin(t*12345.564)*7658.76);
+        }
+
+        float Saw(float b, float t) {
+          return S(0., b, t)*S(1., b, t);
+        }
+
+        vec2 DropLayer2(vec2 uv, float t) {
+          vec2 UV = uv;
+          uv.y += t*0.75;
+          vec2 a = vec2(6., 1.);
+          vec2 grid = a*2.;
+          vec2 id = floor(uv*grid);
+          float colShift = N(id.x);
+          uv.y += colShift;
+          id = floor(uv*grid);
+          vec3 n = N13(id.x*35.2+id.y*2376.1);
+          vec2 st = fract(uv*grid)-vec2(.5, 0);
+          float x = n.x-.5;
+          float y = UV.y*20.;
+          float wiggle = sin(y+sin(y));
+          x += wiggle*(.5-abs(x))*(n.z-.5);
+          x *= .7;
+          float ti = fract(t+n.z);
+          y = (Saw(.85, ti)-.5)*.9+.5;
+          vec2 p = vec2(x, y);
+          float d = length((st-p)*a.yx);
+          float mainDrop = S(.4, .0, d);
+          float r = sqrt(S(1., y, st.y));
+          float cd = abs(st.x-x);
+          float trail = S(.23*r, .15*r*r, cd);
+          float trailFront = S(-.02, .02, st.y-y);
+          trail *= trailFront*r*r;
+          y = UV.y;
+          float trail2 = S(.2*r, .0, cd);
+          float droplets = max(0., (sin(y*(1.-y)*120.)-st.y))*trail2*trailFront*n.z;
+          y = fract(y*10.)+(st.y-.5);
+          float dd = length(st-vec2(x, y));
+          droplets = S(.3, 0., dd);
+          float m = mainDrop+droplets*r*trailFront;
+          return vec2(m, trail);
+        }
+
+        float StaticDrops(vec2 uv, float t) {
+          uv *= 40.;
+          vec2 id = floor(uv);
+          uv = fract(uv)-.5;
+          vec3 n = N13(id.x*107.45+id.y*3543.654);
+          vec2 p = (n.xy-.5)*.7;
+          float d = length(uv-p);
+          float fade = Saw(.025, fract(t+n.z));
+          float c = S(.3, 0., d)*fract(n.z*10.)*fade;
+          return c;
+        }
+
+        vec2 Drops(vec2 uv, float t, float l0, float l1, float l2) {
+          float s = StaticDrops(uv, t)*l0;
+          vec2 m1 = DropLayer2(uv, t)*l1;
+          vec2 m2 = DropLayer2(uv*1.85, t)*l2;
+          float c = s+m1.x+m2.x;
+          c = S(.3, 1., c);
+          return vec2(c, max(m1.y*l0, m2.y*l1));
+        }
+
+        vec3 textureBlur(in sampler2D tex, in vec2 uv, in float lod) {
+          float r = clamp(lod / 7.0, 0.0, 1.0);
+          float px = 1.0 / max(iResolution.x, iResolution.y);
+          vec2 off = vec2(px) * (3.0 + r * 28.0);
+          vec3 col = vec3(0.0);
+          vec2 off2 = off * 2.2;
+          col += texture(tex, uv).rgb * 0.16;
+          col += texture(tex, uv + vec2( off.x, 0.0)).rgb * 0.11;
+          col += texture(tex, uv + vec2(-off.x, 0.0)).rgb * 0.11;
+          col += texture(tex, uv + vec2(0.0,  off.y)).rgb * 0.11;
+          col += texture(tex, uv + vec2(0.0, -off.y)).rgb * 0.11;
+          col += texture(tex, uv + vec2( off.x,  off.y)).rgb * 0.07;
+          col += texture(tex, uv + vec2(-off.x,  off.y)).rgb * 0.07;
+          col += texture(tex, uv + vec2( off.x, -off.y)).rgb * 0.07;
+          col += texture(tex, uv + vec2(-off.x, -off.y)).rgb * 0.07;
+          col += texture(tex, uv + vec2( off2.x, 0.0)).rgb * 0.03;
+          col += texture(tex, uv + vec2(-off2.x, 0.0)).rgb * 0.03;
+          col += texture(tex, uv + vec2(0.0,  off2.y)).rgb * 0.03;
+          col += texture(tex, uv + vec2(0.0, -off2.y)).rgb * 0.03;
+          return col;
+        }
+
+        void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+          vec2 uv = (fragCoord.xy-.5*iResolution.xy) / iResolution.y;
+          vec2 UV = fragCoord.xy/iResolution.xy;
+          vec3 M = iMouse.xyz/iResolution.xyz;
+          float T = iTime+M.x*2.;
+
+          T = mod(iTime, 102.);
+          T = mix(T, M.x*102., M.z>0.?1.:0.);
+
+          float t = T*.2;
+          float userRain = iMouse.z>0. ? M.y : sin(T*.05)*.3+.7;
+          float rainAmount = userRain;
+          float maxBlur = mix(3., 6., rainAmount);
+          float minBlur = 2.;
+
+          float story = 0.;
+          float heart = 0.;
+
+          story = S(0., 70., T);
+
+          t = min(1., T/70.);
+          t = 1.-t;
+          t = (1.-t*t)*70.;
+
+          float zoom= mix(.3, 1.2, story);
+          uv *=zoom;
+          minBlur = 4.+S(.5, 1., story)*3.;
+          maxBlur = 6.+S(.5, 1., story)*1.5;
+
+          float blurK = mix(0.55, 2.1, clamp(uBlur, 0.0, 1.0));
+          minBlur *= blurK;
+          maxBlur *= blurK;
+
+          vec2 hv = uv-vec2(.0, -.1);
+          hv.x *= .5;
+          float s = S(110., 70., T);
+          hv.y-=sqrt(abs(hv.x))*.5*s;
+          heart = length(hv);
+          heart = S(.4*s, .2*s, heart)*s;
+          rainAmount = max(userRain, heart);
+
+          maxBlur-=heart;
+          uv *= 1.5;
+          t *= .25;
+
+          UV = (UV-.5)*(.9+zoom*.1)+.5;
+
+          float staticDrops = S(-.5, 1., rainAmount)*2.8;
+          float layer1 = S(.25, .75, rainAmount);
+          float layer2 = S(.0, .5, rainAmount);
+
+          vec2 c = Drops(uv, t, staticDrops, layer1, layer2);
+
+          vec2 e = vec2(.001, 0.);
+          float cx = Drops(uv+e, t, staticDrops, layer1, layer2).x;
+          float cy = Drops(uv+e.yx, t, staticDrops, layer1, layer2).x;
+          vec2 n = vec2(cx-c.x, cy-c.x);
+          float drop = S(0.22, 0.92, c.x);
+          n *= mix(1.9, 2.8, drop);
+
+          n *= 1.-S(60., 85., T);
+          c.y *= 1.-S(80., 100., T)*.8;
+
+          float focus = mix(maxBlur-c.y, minBlur, S(.1, .2, c.x));
+          vec2 refr = clamp(UV + n * (1.15 + 0.95 * drop), 0.0, 1.0);
+          vec2 disp = n * (0.014 + 0.018 * drop);
+          float focus2 = focus * (0.95 + 0.15 * drop);
+          vec3 col;
+          col.r = textureBlur(iChannel0, clamp(refr + disp, 0.0, 1.0), focus2).r;
+          col.g = textureBlur(iChannel0, refr, focus2).g;
+          col.b = textureBlur(iChannel0, clamp(refr - disp, 0.0, 1.0), focus2).b;
+
+          vec3 normal = normalize(vec3(n * 4.0, 1.0));
+          vec3 viewDir = vec3(0.0, 0.0, 1.0);
+          vec3 lightDir = normalize(vec3(-0.35, 0.25, 1.0));
+          vec3 halfDir = normalize(lightDir + viewDir);
+          float spec = pow(max(0.0, dot(normal, halfDir)), 72.0);
+          float fres = pow(1.0 - max(0.0, dot(normal, viewDir)), 4.0);
+          float sparkle = (0.95 * spec + 0.35 * fres) * drop;
+          col += vec3(0.75, 0.82, 0.90) * sparkle;
+          col *= mix(1.0, 1.08, drop);
+
+          t = (T+3.)*.5;
+          float colFade = sin(t*.2)*.5+.5+story;
+          col *= mix(vec3(1.), vec3(.8, .9, 1.3), colFade);
+          float fade = S(0., 10., T);
+          float lightning = sin(t*sin(t*10.));
+          lightning *= pow(max(0., sin(t+sin(t))), 10.);
+          col *= 1.+lightning*fade*mix(1., .1, story*story);
+          col *= 1.-dot(UV-=.5, UV);
+
+          col = mix(pow(col, vec3(1.2)), col, heart);
+          fade *= S(102., 97., T);
+          col *= fade;
+
+          fragColor = vec4(col, 1.);
+        }
+
+        void main() {
+          mainImage(gl_FragColor, gl_FragCoord.xy);
+        }
+    </script>
+    <script type="x-shader/x-fragment" id="SnowShader">
+        precision highp float;
+        uniform vec2 iResolution;
+        uniform float iTime;
+        uniform float uAmount;
+        float hash12(vec2 p) {
+          return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+        }
+
+        void main() {
+          vec2 fragCoord = gl_FragCoord.xy;
+          float snowAcc = 0.0;
+
+          float res = iResolution.y;
+          float gradient = (1.0 - fragCoord.y / max(1.0, iResolution.y)) * 0.42;
+          float random = hash12(fragCoord + vec2(iTime * 17.0, iTime * 29.0));
+
+          float intensity = clamp(uAmount, 0.0, 1.0);
+          float keepChance = mix(0.05, 0.11, intensity);
+          float brightness = mix(0.55, 1.1, intensity);
+
+          for (int k = 0; k < 6; k++) {
+            for (int i = 0; i < 12; i++) {
+              float cellSize = 2.0 + (float(i) * 3.0);
+              float invI = 1.0 / max(1.0, float(i));
+              float downSpeed = 0.32 + (sin(iTime * 0.4 + float(k + i * 20)) + 1.0) * 0.00010;
+
+              vec2 uv = (fragCoord.xy / res)
+                + vec2(
+                  0.012 * sin((iTime + float(k * 6185)) * 0.6 + float(i)) * (5.0 * invI),
+                  downSpeed * (iTime + float(k * 1352)) * invI
+                );
+
+              vec2 uvStep = (ceil((uv) * cellSize - vec2(0.5, 0.5)) / cellSize);
+
+              float x = fract(sin(dot(uvStep.xy, vec2(12.9898 + float(k) * 12.0, 78.233 + float(k) * 315.156))) * 43758.5453 + float(k) * 12.0) - 0.5;
+              float y = fract(sin(dot(uvStep.xy, vec2(62.2364 + float(k) * 23.0, 94.674 + float(k) * 95.0))) * 62159.8432 + float(k) * 12.0) - 0.5;
+
+              float randomMagnitude1 = sin(iTime * 2.5) * 0.7 / cellSize;
+              float randomMagnitude2 = cos(iTime * 2.5) * 0.7 / cellSize;
+
+              float d = 5.0 * distance((uvStep.xy + vec2(x * sin(y), y) * randomMagnitude1 + vec2(y, x) * randomMagnitude2), uv.xy);
+
+              float omiVal = fract(sin(dot(uvStep.xy, vec2(32.4691, 94.615))) * 31572.1684);
+              if (omiVal < keepChance) {
+                float shape = 15.0 + (x * 6.3);
+                float newd = (x + 1.0) * 0.42 * clamp(1.9 - d * shape * (cellSize / 1.4), 0.0, 1.0);
+                snowAcc += newd;
+              }
+            }
+          }
+
+          vec3 baseA = vec3(0.04, 0.06, 0.10);
+          vec3 baseB = vec3(0.06, 0.10, 0.16);
+          vec3 bg = mix(baseA, baseB, clamp(gradient, 0.0, 1.0));
+
+          vec3 snowCol = vec3(0.90, 0.95, 1.0) * snowAcc * brightness;
+          vec3 col = bg + snowCol + gradient * vec3(0.10, 0.18, 0.24);
+          col += random * 0.01;
+          col = clamp(col, 0.0, 1.0);
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+    </script>
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-secondary-fixed-variant": "#593090",
+                        "on-tertiary-container": "#006a6e",
+                        "inverse-primary": "#006970",
+                        "surface-container-high": "#282a2e",
+                        "on-primary-fixed-variant": "#004f54",
+                        "tertiary-fixed-dim": "#59d8de",
+                        "background": "#111318",
+                        "on-tertiary-fixed-variant": "#004f52",
+                        "on-surface": "#e2e2e8",
+                        "on-secondary": "#411478",
+                        "on-secondary-fixed": "#290055",
+                        "tertiary": "#d7fdff",
+                        "surface-container-highest": "#333539",
+                        "on-tertiary-fixed": "#002021",
+                        "inverse-on-surface": "#2f3035",
+                        "on-secondary-container": "#caa4ff",
+                        "surface-variant": "#333539",
+                        "surface-container": "#1e2024",
+                        "primary-container": "#00f0ff",
+                        "secondary": "#d7baff",
+                        "outline-variant": "#3b494b",
+                        "surface-dim": "#111318",
+                        "on-background": "#e2e2e8",
+                        "surface": "#111318",
+                        "inverse-surface": "#e2e2e8",
+                        "tertiary-container": "#6fecf2",
+                        "surface-bright": "#37393e",
+                        "on-surface-variant": "#b9cacb",
+                        "surface-tint": "#00dbe9",
+                        "on-primary-fixed": "#002022",
+                        "primary-fixed": "#7df4ff",
+                        "surface-container-lowest": "#0c0e12",
+                        "primary-fixed-dim": "#00dbe9",
+                        "secondary-container": "#593090",
+                        "surface-container-low": "#1a1c20",
+                        "on-tertiary": "#003739",
+                        "secondary-fixed": "#eddcff",
+                        "on-error": "#690005",
+                        "primary": "#dbfcff",
+                        "tertiary-fixed": "#79f5fb",
+                        "on-primary-container": "#006970",
+                        "on-primary": "#00363a",
+                        "outline": "#849495",
+                        "error": "#ffb4ab",
+                        "on-error-container": "#ffdad6",
+                        "error-container": "#93000a",
+                        "secondary-fixed-dim": "#d7baff"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "margin-mobile": "20px",
+                        "gutter": "24px",
+                        "container-padding": "64px",
+                        "unit": "8px",
+                        "max-width": "1200px"
+                    },
+                    "fontFamily": {
+                        "headline-md": ["Space Grotesk"],
+                        "headline-lg": ["Space Grotesk"],
+                        "body-md": ["JetBrains Mono"],
+                        "label-sm": ["JetBrains Mono"],
+                        "body-lg": ["JetBrains Mono"],
+                        "hand": ["Caveat"],
+                        "serif": ["Noto Serif"],
+                        "sans": ["Space Grotesk"]
+                    },
+                    "fontSize": {
+                        "headline-md": ["32px", {"lineHeight": "1.3", "fontWeight": "400"}],
+                        "headline-lg": ["48px", {"lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "300"}],
+                        "body-md": ["15px", {"lineHeight": "1.6", "fontWeight": "400"}],
+                        "label-sm": ["12px", {"lineHeight": "1", "letterSpacing": "0.1em", "fontWeight": "500"}],
+                        "body-lg": ["18px", {"lineHeight": "1.6", "fontWeight": "400"}]
+                    }
+                },
+            },
+        }
+    </script>
+    <link rel="stylesheet" href="flowspace/styles.css"/>
+</head>
+<body class="bg-background text-on-surface overflow-hidden h-screen w-screen selection:bg-primary/30">
+    <canvas id="rain-canvas" class="shader-canvas"></canvas>
+    <canvas id="snow-canvas" class="shader-canvas hidden"></canvas>
+    <div id="bg-overlay" class="shader-overlay"></div>
+
+    <div id="app" class="relative z-10 h-full w-full">
+        <div class="fixed top-0 left-0 w-full h-[50px] z-50 zen-hover-zone">
+            <div class="zen-hover-reveal mx-auto mt-4 w-fit">
+                <div class="glass-surface bg-white/5 px-4 py-2 rounded-full flex items-center gap-4">
+                    <button id="mode-rain" class="font-label-sm text-label-sm uppercase tracking-[0.35em] transition-colors">Rain</button>
+                    <div class="w-px h-4 bg-white/10"></div>
+                    <button id="mode-star" class="font-label-sm text-label-sm uppercase tracking-[0.35em] transition-colors">Star</button>
+                </div>
+            </div>
+        </div>
+
+        <main class="relative z-10 flex items-center justify-center h-full px-margin-mobile md:px-container-padding pb-24">
+            <div class="w-full max-w-[800px] glass-surface bg-white/5 rounded-xl p-unit transition-opacity duration-1000 opacity-40 hover:opacity-100 group">
+                <div class="p-8 min-h-[420px] flex flex-col">
+                    <div class="flex-grow space-y-gutter">
+                        <div class="pt-8">
+                            <textarea id="deck" class="w-full bg-transparent border-none focus:ring-0 resize-none min-h-[240px] placeholder:opacity-20 text-on-surface leading-relaxed" placeholder="building things is a metaphor of real life, in many ways, dreams, goals, challenges."></textarea>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between items-center pt-8 border-t border-white/5">
+                        <div class="flex gap-4 items-center">
+                            <button id="open-mixer" class="zen-ui flex items-center gap-2 text-on-surface-variant hover:text-primary transition-colors">
+                                <span class="material-symbols-outlined" data-icon="tune">tune</span>
+                            </button>
+                            <div id="timer" class="zen-ui cursor-pointer select-none">
+                                <svg width="32" height="32" viewBox="0 0 36 36">
+                                    <path d="M18 2.6 a 15.4 15.4 0 0 1 0 30.8 a 15.4 15.4 0 0 1 0 -30.8" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2"></path>
+                                    <path id="timer-ring" d="M18 2.6 a 15.4 15.4 0 0 1 0 30.8 a 15.4 15.4 0 0 1 0 -30.8" fill="none" stroke="rgba(0,219,233,0.8)" stroke-width="2" stroke-dasharray="0 100" stroke-linecap="round"></path>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="flex gap-gutter items-center">
+                            <button id="export-txt" class="zen-ui font-label-sm text-label-sm uppercase tracking-[0.2em] text-on-surface-variant hover:text-primary transition-all">Save</button>
+                            <button id="clear-local" class="zen-ui font-label-sm text-label-sm uppercase tracking-[0.2em] text-on-surface-variant hover:text-primary transition-all">Release</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <nav class="fixed bottom-8 left-1/2 -translate-x-1/2 flex gap-gutter items-center z-50 group">
+            <div class="flex items-center gap-6 px-6 py-3 rounded-full glass-surface bg-white/5 zen-ui">
+                <button id="nav-export" class="text-on-surface opacity-30 p-2 hover:opacity-90 hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined" data-icon="save">save</span>
+                </button>
+                <div class="text-primary p-2 bg-primary/10 rounded-full flex items-center justify-center border border-primary/20">
+                    <span class="material-symbols-outlined" data-icon="auto_awesome" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+                </div>
+                <button id="nav-mixer" class="text-on-surface opacity-30 p-2 hover:opacity-90 hover:scale-110 transition-transform">
+                    <span class="material-symbols-outlined" data-icon="tune">tune</span>
+                </button>
+            </div>
+        </nav>
+
+        <aside id="rainy-aside" class="fixed left-container-padding top-1/2 -translate-y-1/2 flex flex-col gap-unit opacity-20 hover:opacity-100 transition-opacity duration-1000 hidden md:flex pointer-events-none">
+            <div class="h-24 w-[1px] bg-gradient-to-b from-transparent via-primary/50 to-transparent"></div>
+            <div class="text-[10px] font-label-sm vertical-lr transform rotate-180 uppercase tracking-[0.4em] py-4 text-primary">
+                Quiet Mode Active
+            </div>
+            <div class="h-24 w-[1px] bg-gradient-to-b from-transparent via-primary/50 to-transparent"></div>
+        </aside>
+        <div id="snowy-accents" class="fixed top-1/4 -left-1/4 w-[500px] h-[500px] bg-primary/5 blur-[120px] rounded-full pointer-events-none hidden"></div>
+        <div id="snowy-accents-2" class="fixed bottom-1/4 -right-1/4 w-[500px] h-[500px] bg-tertiary-fixed-dim/5 blur-[120px] rounded-full pointer-events-none hidden"></div>
+
+        <div id="mixer" class="fixed right-6 bottom-28 z-50 w-[320px] glass-surface bg-white/5 rounded-xl p-5 hidden">
+            <div class="flex items-center justify-between mb-4">
+                <div class="font-label-sm text-label-sm uppercase tracking-[0.3em] text-on-surface-variant">Vibe</div>
+                <button id="close-mixer" class="text-on-surface-variant hover:text-primary transition-colors">
+                    <span class="material-symbols-outlined" data-icon="close">close</span>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <div class="flex justify-between items-center">
+                        <span class="font-label-sm text-label-sm text-on-surface-variant">Rain</span>
+                        <span id="val-rain" class="font-label-sm text-label-sm text-on-surface-variant">60</span>
+                    </div>
+                    <input id="ctl-rain" type="range" min="0" max="100" value="60" class="w-full"/>
+                </div>
+                <div>
+                    <div class="flex justify-between items-center">
+                        <span class="font-label-sm text-label-sm text-on-surface-variant">Blur</span>
+                        <span id="val-blur" class="font-label-sm text-label-sm text-on-surface-variant">6</span>
+                    </div>
+                    <input id="ctl-blur" type="range" min="0" max="20" value="6" class="w-full"/>
+                </div>
+                <div>
+                    <div class="flex justify-between items-center">
+                        <span class="font-label-sm text-label-sm text-on-surface-variant">Noise</span>
+                        <span id="val-noise" class="font-label-sm text-label-sm text-on-surface-variant">0</span>
+                    </div>
+                    <input id="ctl-noise" type="range" min="0" max="100" value="0" class="w-full"/>
+                </div>
+                <div>
+                    <div class="flex justify-between items-center">
+                        <span class="font-label-sm text-label-sm text-on-surface-variant">Blend</span>
+                        <span id="val-blend" class="font-label-sm text-label-sm text-on-surface-variant">35</span>
+                    </div>
+                    <input id="ctl-blend" type="range" min="0" max="100" value="35" class="w-full"/>
+                </div>
+
+                <div class="pt-2 border-t border-white/10">
+                    <div class="flex items-center justify-between">
+                        <span class="font-label-sm text-label-sm text-on-surface-variant">iChannel0</span>
+                        <div class="flex gap-3">
+                            <button data-channel0="0" class="font-label-sm text-label-sm uppercase tracking-[0.2em] text-on-surface-variant hover:text-primary transition-colors">0</button>
+                            <button data-channel0="1" class="font-label-sm text-label-sm uppercase tracking-[0.2em] text-on-surface-variant hover:text-primary transition-colors">1</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-white/10">
+                    <div class="flex items-center justify-between">
+                        <span class="font-label-sm text-label-sm text-on-surface-variant">Font</span>
+                        <div class="flex gap-2">
+                            <button data-font="hand" class="font-label-sm text-label-sm uppercase tracking-[0.2em] text-on-surface-variant hover:text-primary transition-colors">Hand</button>
+                            <button data-font="serif" class="font-label-sm text-label-sm uppercase tracking-[0.2em] text-on-surface-variant hover:text-primary transition-colors">Serif</button>
+                            <button data-font="sans" class="font-label-sm text-label-sm uppercase tracking-[0.2em] text-on-surface-variant hover:text-primary transition-colors">Sans</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-white/10">
+                    <div class="flex items-center justify-between">
+                        <span class="font-label-sm text-label-sm text-on-surface-variant">Timer</span>
+                        <div class="flex items-center gap-2">
+                            <input id="ctl-minutes" type="number" min="1" max="180" value="25" class="w-16 bg-transparent border border-white/10 rounded px-2 py-1 text-on-surface-variant focus:outline-none"/>
+                            <button id="ctl-start" class="font-label-sm text-label-sm uppercase tracking-[0.2em] text-on-surface-variant hover:text-primary transition-colors">Start</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="flowspace/app.js"></script>
+</body>
+</html>

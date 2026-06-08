@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+    <title>导入图书</title>
+    <style>
+      html,body{margin:0;padding:0;background:#111318;color:#e2e2e8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;}
+      body{background:radial-gradient(900px 520px at 50% -10%, rgba(0,219,233,.14), rgba(17,19,24,0) 60%), #111318;}
+      .wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 18px 30px;}
+      .card{width:100%;max-width:520px;border-radius:18px;background:rgba(226,226,232,.06);border:1px solid rgba(219,252,255,.10);backdrop-filter:blur(16px);padding:18px;}
+      .kicker{display:flex;align-items:center;gap:10px;opacity:.62;margin-bottom:10px;}
+      .dot{width:6px;height:6px;border-radius:999px;background:#00f0ff;box-shadow:0 0 18px rgba(0,240,255,.55);}
+      .title{font-size:14px;letter-spacing:.18em;margin:0 0 12px;opacity:.92;}
+      .sub{font-size:12px;line-height:1.6;color:rgba(226,226,232,.55);margin:0 0 14px;}
+      .row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap;}
+      .sel{flex:1;min-width:180px;height:44px;border-radius:14px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.03);color:#e2e2e8;font-size:13px;letter-spacing:.08em;padding:0 12px;outline:none;}
+      .btn{flex:1;min-width:120px;height:44px;border-radius:14px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.03);color:#e2e2e8;font-size:13px;letter-spacing:.08em;}
+      .btn:active{transform:scale(.99);opacity:.92;}
+      .btn-accent{background:rgba(0,219,233,.10);border-color:rgba(0,240,255,.18);}
+      .file{margin-top:10px;font-size:12px;color:rgba(226,226,232,.55);word-break:break-all;}
+      .status{margin-top:12px;font-size:12px;letter-spacing:.06em;min-height:18px;color:rgba(226,226,232,.62);display:flex;align-items:center;gap:8px;}
+      .spin{width:12px;height:12px;border-radius:999px;border:2px solid rgba(226,226,232,.22);border-top-color:rgba(0,240,255,.72);display:none;animation:spin 0.8s linear infinite;}
+      .status.is-busy .spin{display:inline-block;}
+      .status.is-err{color:rgba(255,170,170,.86);}
+      .status.is-ok{color:rgba(0,240,255,.86);}
+      .debug{margin-top:12px;padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.22);color:rgba(226,226,232,.78);font-size:11px;line-height:1.55;white-space:pre-wrap;word-break:break-word;max-height:42vh;overflow:auto;display:none;}
+      .glow{margin-top:14px;height:1px;width:100%;background:linear-gradient(90deg, rgba(0,240,255,0), rgba(0,240,255,.55), rgba(0,240,255,0));opacity:.22;}
+      @keyframes spin{to{transform:rotate(360deg)}}
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <div class="kicker"><div class="dot"></div><div style="letter-spacing:.18em;font-size:11px;">Cyber Zen Import</div></div>
+        <h1 class="title">选择 TXT 文件导入</h1>
+        <p class="sub">导入后会解析目录并写入本地存储，完成后自动返回。</p>
+
+        <div class="row">
+          <button id="btnPick" class="btn" type="button">选择文件</button>
+          <button id="btnPreview" class="btn" type="button" disabled>解析预览</button>
+          <button id="btnImport" class="btn btn-accent" type="button" disabled>开始导入</button>
+        </div>
+        <div class="row">
+          <select id="encSel" class="sel" disabled>
+            <option value="auto">编码：自动</option>
+            <option value="utf-8">编码：UTF-8</option>
+            <option value="gb18030">编码：GB18030</option>
+            <option value="gbk">编码：GBK</option>
+          </select>
+        </div>
+
+        <div id="fileName" class="file"></div>
+        <div id="statusWrap" class="status"><span class="spin"></span><span id="status"></span></div>
+        <pre id="debug" class="debug"></pre>
+        <div class="glow"></div>
+      </div>
+    </div>
+
+    <input id="fileInput" type="file" accept=".txt,text/plain" style="position:fixed;left:-9999px;top:-9999px;opacity:0;width:1px;height:1px;" />
+
+    <script>
+      (function () {
+        var v = ''
+        try { v = new URLSearchParams(location.search).get('v') || String(Date.now()) } catch (_) { v = String(Date.now()) }
+        document.write('<script src="./reading/txt_indexer.js?v=' + encodeURIComponent(v) + '"><\/script>')
+      })()
+    </script>
+    <script>
+      const btnPick = document.getElementById('btnPick')
+      const btnPreview = document.getElementById('btnPreview')
+      const btnImport = document.getElementById('btnImport')
+      const fileInput = document.getElementById('fileInput')
+      const fileName = document.getElementById('fileName')
+      const status = document.getElementById('status')
+      const statusWrap = document.getElementById('statusWrap')
+      const debugEl = document.getElementById('debug')
+      const encSel = document.getElementById('encSel')
+
+      const IMPORT_KEY = 'flowspace.import.lastBookId'
+      const IMPORT_PAYLOAD = 'flowspace.import.payload'
+      const IMPORT_STATUS = 'flowspace.import.status'
+
+      let selectedFile = null
+      let plusReady = false
+
+      const setStatus = (t) => {
+        const s = String(t || '')
+        status.textContent = s
+        statusWrap.classList.remove('is-busy', 'is-ok', 'is-err')
+        if (!s) return
+        if (/^(初始化中|正在)/.test(s)) statusWrap.classList.add('is-busy')
+        else if (/成功|返回/.test(s)) statusWrap.classList.add('is-ok')
+        else if (/失败|error|unavailable/i.test(s)) statusWrap.classList.add('is-err')
+      }
+      const setDebug = (t) => {
+        const s = String(t || '')
+        debugEl.textContent = s
+        debugEl.style.display = s ? 'block' : 'none'
+      }
+
+      const setPlusReady = (ready) => {
+        plusReady = !!ready
+        btnPick.disabled = !plusReady
+        btnPreview.disabled = !(plusReady && selectedFile)
+        btnImport.disabled = !(plusReady && selectedFile)
+        encSel.disabled = !plusReady
+      }
+
+      const setFile = (f) => {
+        selectedFile = f || null
+        fileName.textContent = selectedFile ? `已选择：${selectedFile.name || 'TXT'}（${Math.round((selectedFile.size || 0) / 1024)} KB）` : ''
+        btnPreview.disabled = !(selectedFile && plusReady)
+        btnImport.disabled = !(selectedFile && plusReady)
+      }
+
+      const tryMarkReady = () => {
+        try {
+          if (window.plus && plus.io && plus.storage) {
+            setPlusReady(true)
+            setStatus('')
+            return true
+          }
+        } catch (_) {}
+        return false
+      }
+
+      const fnv1a = (s) => {
+        let h = 2166136261
+        const str = String(s || '')
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i)
+          h = Math.imul(h, 16777619)
+        }
+        return ('0000000' + (h >>> 0).toString(16)).slice(-8)
+      }
+
+      const scoreText = (t) => {
+        const s = String(t || '')
+        if (!s) return -1e9
+        const bad = (s.match(/�/g) || []).length
+        const cjk = (s.match(/[\u4e00-\u9fff]/g) || []).length
+        const ascii = (s.match(/[A-Za-z0-9]/g) || []).length
+        const len = Math.max(1, s.length)
+        const cjkRatio = cjk / len
+        const badRatio = bad / len
+        return (cjkRatio * 2000) + (ascii / len * 200) - (badRatio * 7000) - (bad * 6)
+      }
+
+      const readAsTextWith = (enc) => new Promise((resolve, reject) => {
+        try {
+          const r = new FileReader()
+          r.onload = () => resolve(String(r.result || ''))
+          r.onerror = () => reject(new Error(`readAsText failed(${enc})`))
+          r.readAsText(selectedFile, enc)
+        } catch (e) { reject(e) }
+      })
+
+      const readSelectedText = async () => {
+        const chosen = (encSel && encSel.value) ? String(encSel.value) : 'auto'
+        if (chosen !== 'auto') {
+          const fileRawText = await readAsTextWith(chosen)
+          return { encoding: chosen, fileRawText }
+        }
+        const t1 = await readAsTextWith('utf-8')
+        let best = { encoding: 'utf-8', fileRawText: t1, score: scoreText(t1) }
+        try {
+          const t2 = await readAsTextWith('gb18030')
+          const s2 = scoreText(t2)
+          if (s2 > best.score + 80) best = { encoding: 'gb18030', fileRawText: t2, score: s2 }
+        } catch (_) {}
+        try {
+          const t3 = await readAsTextWith('gbk')
+          const s3 = scoreText(t3)
+          if (s3 > best.score + 80) best = { encoding: 'gbk', fileRawText: t3, score: s3 }
+        } catch (_) {}
+        return { encoding: best.encoding, fileRawText: best.fileRawText }
+      }
+
+      const writeTxtToDoc = (bookId, text) => new Promise((resolve, reject) => {
+        try {
+          const fileName = `b-${String(bookId || '').slice(0, 16)}.txt`
+          const rel = `_doc/books/${fileName}`
+          plus.io.resolveLocalFileSystemURL('_doc/', (root) => {
+            root.getDirectory('books', { create: true }, (dir) => {
+              dir.getFile(fileName, { create: true }, (entry) => {
+                entry.createWriter((w) => {
+                  let phase = 0
+                  w.onerror = (e) => reject(e)
+                  w.onwriteend = () => {
+                    if (phase === 0) {
+                      phase = 1
+                      try { w.write(String(text || '')) } catch (e) { reject(e) }
+                      return
+                    }
+                    resolve(rel)
+                  }
+                  try {
+                    w.seek(0)
+                    w.truncate(0)
+                  } catch (_) {
+                    phase = 1
+                    try { w.write(String(text || '')) } catch (e2) { reject(e2) }
+                  }
+                }, reject)
+              }, reject)
+            }, reject)
+          }, reject)
+        } catch (e) { reject(e) }
+      })
+
+      setPlusReady(false)
+      setStatus('初始化中…')
+      tryMarkReady()
+      document.addEventListener('plusready', () => { tryMarkReady() }, false)
+      try {
+        if (window.plus && plus.key && typeof plus.key.addEventListener === 'function') {
+          plus.key.addEventListener('backbutton', () => {
+            try {
+              if (plus.webview) {
+                const cur = plus.webview.currentWebview()
+                if (cur && cur.close) { cur.close('slide-out-right', 180); return }
+              }
+            } catch (_) {}
+          }, false)
+        }
+      } catch (_) {}
+
+      btnPick.addEventListener('click', () => {
+        if (!plusReady) { setStatus('初始化中…'); return }
+        setStatus('')
+        setDebug('')
+        try { fileInput.click() } catch (_) {}
+      })
+
+      fileInput.addEventListener('change', () => {
+        const f = fileInput.files && fileInput.files[0]
+        setDebug('')
+        setFile(f || null)
+      })
+
+      btnPreview.addEventListener('click', async () => {
+        if (!selectedFile) return
+        if (!plusReady) { setStatus('初始化中…'); return }
+        setStatus('正在分析…')
+        setDebug('')
+        btnPreview.disabled = true
+        try {
+          const { encoding, fileRawText } = await readSelectedText()
+          const TI = window.FlowTxtIndexer || (typeof FlowTxtIndexer !== 'undefined' ? FlowTxtIndexer : null)
+          if (!TI || typeof TI.buildIndex !== 'function') throw new Error('indexer unavailable')
+          const norm = TI.buildIndex(fileRawText, { enableNumSection: false })
+          const titles = []
+          if (norm && Array.isArray(norm.chapters)) {
+            for (let i = 0; i < Math.min(norm.chapters.length, 40); i++) titles.push(`${i + 1}. ${norm.chapters[i].title}`)
+          }
+          const head = []
+          const lines = String(fileRawText || '').split('\n')
+          for (let i = 0; i < lines.length && head.length < 50; i++) {
+            const s = (typeof TI.cleanLine === 'function') ? TI.cleanLine(lines[i]) : String(lines[i] || '').trim()
+            if (!s) continue
+            head.push(`${i + 1}. ${s}`)
+          }
+          const rep = []
+          rep.push(`encoding: ${encoding}`)
+          rep.push(`text_len: ${String(norm && norm.text ? norm.text.length : 0)}`)
+          rep.push(`chapters: ${String(norm && norm.chapters ? norm.chapters.length : 0)}`)
+          rep.push('')
+          rep.push('[chapters]')
+          rep.push(titles.length ? titles.join('\n') : '(none)')
+          rep.push('')
+          rep.push('[head]')
+          rep.push(head.join('\n'))
+          setDebug(rep.join('\n'))
+          setStatus('')
+        } catch (e) {
+          const msg = String((e && e.message) || '')
+          setStatus(msg ? `分析失败：${msg}` : '分析失败')
+          setDebug(msg)
+        } finally {
+          btnPreview.disabled = !(selectedFile && plusReady)
+        }
+      })
+
+      btnImport.addEventListener('click', async () => {
+        if (!selectedFile) return
+        if (!plusReady) { setStatus('初始化中…'); return }
+        setStatus('正在导入…')
+        setDebug('')
+        btnImport.disabled = true
+        try {
+          try { if (plus.storage && plus.storage.removeItem) plus.storage.removeItem(IMPORT_KEY) } catch (_) {}
+          try { if (plus.storage && plus.storage.removeItem) plus.storage.removeItem(IMPORT_PAYLOAD) } catch (_) {}
+          try { if (plus.storage && plus.storage.removeItem) plus.storage.removeItem(IMPORT_STATUS) } catch (_) {}
+
+          const { encoding, fileRawText } = await readSelectedText()
+          const name = selectedFile && selectedFile.name ? String(selectedFile.name) : 'TXT'
+          const title = name.replace(/\.(txt|text)$/i, '') || 'TXT'
+          const fileSize = Number(selectedFile && selectedFile.size) || 0
+          const mtime = Number(selectedFile && selectedFile.lastModified) || Date.now()
+          const bookId = fnv1a(`${title}|${fileSize}|${mtime}`)
+          const TI = window.FlowTxtIndexer || (typeof FlowTxtIndexer !== 'undefined' ? FlowTxtIndexer : null)
+          if (!TI || typeof TI.buildIndex !== 'function') throw new Error('indexer unavailable')
+          const norm = TI.buildIndex(fileRawText, { enableNumSection: false })
+          if (!norm || !norm.text || !Array.isArray(norm.chapters)) throw new Error('indexer unavailable')
+          const previewLen = 1800
+          const chaptersWithPreview = norm.chapters.map((c) => {
+            const s = Math.max(0, Number(c && c.start_offset) || 0)
+            const e = Math.max(s, Number(c && c.end_offset) || 0)
+            let pv = String(norm.text || '').slice(s, Math.min(e, s + previewLen))
+            pv = pv.replace(/^\s+/, '')
+            pv = pv.replace(/\n{3,}/g, '\n\n')
+            return Object.assign({}, c, { preview: pv })
+          })
+          const sourcePath = await writeTxtToDoc(bookId, norm.text)
+          const payload = {
+            book_id: String(bookId || ''),
+            title: String(title || ''),
+            source_path: String(sourcePath || ''),
+            encoding: 'utf-8',
+            source_encoding: String(encoding || 'utf-8'),
+            file_size: Number(fileSize || 0),
+            file_mtime: Number(mtime || 0),
+            chapter_count: Number(chaptersWithPreview.length || 0),
+            chapters: chaptersWithPreview
+          }
+          try {
+            plus.storage.setItem(IMPORT_KEY, String(bookId))
+            plus.storage.setItem(IMPORT_PAYLOAD, JSON.stringify(payload))
+            plus.storage.setItem(IMPORT_STATUS, JSON.stringify({ ok: true, msg: '', at: Date.now() }))
+          } catch (_) {}
+          setStatus('导入成功，正在返回…')
+          try {
+            if (window.uni && typeof window.uni.postMessage === 'function') {
+              window.uni.postMessage({ data: { type: 'imported', bookId } })
+              return
+            }
+            if (plus.webview) {
+              const cur = plus.webview.currentWebview()
+              if (cur && cur.close) cur.close('slide-out-right', 180)
+              return
+            }
+          } catch (_) {}
+        } catch (e) {
+          const msg = String((e && e.message) || '')
+          try { if (window.plus && plus.storage && plus.storage.setItem) plus.storage.setItem(IMPORT_STATUS, JSON.stringify({ ok: false, msg, at: Date.now() })) } catch (_) {}
+          setStatus(msg ? `导入失败：${msg}` : '导入失败')
+          setDebug(msg)
+        } finally {
+          btnImport.disabled = !(selectedFile && plusReady)
+        }
+      })
+    </script>
+  </body>
+</html>
