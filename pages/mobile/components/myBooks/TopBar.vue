@@ -30,11 +30,7 @@ const headerPadTop = computed(() => {
 
 <style scoped>
 .header{
-  position:fixed;
-  left:0;
-  right:0;
-  top:0;
-  z-index:30;
+  position:relative;
   display:flex;
   align-items:center;
   justify-content:space-between;

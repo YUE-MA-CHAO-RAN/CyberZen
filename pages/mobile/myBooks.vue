@@ -1,16 +1,23 @@
 <template>
   <view class="mz-root">
     <MzBackground />
-    <TopBar @back="goBack" @import="importBook" />
-
-    <scroll-view class="mz-main" scroll-y :show-scrollbar="false" refresher-enabled :refresher-triggered="refreshing" @refresherrefresh="refresh">
+    <view class="mz-main">
       <view class="mz-main-inner">
+        <TopBar class="topbar" @back="goBack" @import="importBook" />
         <view v-if="loading" class="hint">正在读取…</view>
         <view v-else-if="!isPlus" class="hint">仅 App 端支持导入与本地书库</view>
 
+        <view v-if="!loading && isPlus" class="search">
+          <input class="search-input" :value="query" placeholder="搜索书名…" placeholder-class="search-ph" @input="onQuery" />
+          <button v-if="query" class="search-clear" type="button" @click="clearQuery">×</button>
+        </view>
+
         <view v-if="!loading && books.length">
+          <view class="top-gap"></view>
+          <view v-if="query && !displayBooks.length" class="hint">未找到匹配</view>
           <view class="list">
-            <view v-for="b in books" :key="b.book_id" class="cell">
+            <view v-for="b in displayBooks" :key="b.book_id" class="cell">
+              <view v-if="tagFor(b.book_id)" class="tag">{{ tagFor(b.book_id) }}</view>
               <BookCard
                 :seed="b.book_id"
                 :title="b.title"
@@ -26,22 +33,24 @@
 
         <view class="mz-bottom-space"></view>
       </view>
-    </scroll-view>
+    </view>
   </view>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import MzBackground from './components/shared/MzBackground.vue'
 import TopBar from './components/myBooks/TopBar.vue'
 import BookCard from './components/myBooks/BookCard.vue'
 import EmptyState from './components/myBooks/EmptyState.vue'
 import { isAndroidPlus } from './utils/androidTextPicker.js'
+const query = ref('')
+const recentReadingId = ref('')
+const recentImportId = ref('')
 
 const books = ref([])
 const loading = ref(false)
-const refreshing = ref(false)
 const schemaReady = ref(false)
 const opening = ref(false)
 
@@ -52,6 +61,48 @@ const isPlus = computed(() => {
 
 const DB_NAME = 'flowspace_reading'
 const DB_PATH = '_doc/flowspace_reading.db'
+
+const onQuery = (e) => {
+  try { query.value = String(e && e.detail && e.detail.value ? e.detail.value : '') } catch (_) { query.value = '' }
+}
+const clearQuery = () => { query.value = '' }
+
+const displayBooks = computed(() => {
+  const q = String(query.value || '').trim().toLowerCase()
+  const all = Array.isArray(books.value) ? books.value : []
+  if (q) {
+    return all.filter(b => String((b && b.title) || '').toLowerCase().includes(q))
+  }
+  const out = []
+  const seen = new Set()
+  const pushId = (id) => {
+    const bid = String(id || '')
+    if (!bid || seen.has(bid)) return
+    const b = all.find(x => String(x && x.book_id) === bid)
+    if (!b) return
+    out.push(b)
+    seen.add(bid)
+  }
+  pushId(recentReadingId.value)
+  pushId(recentImportId.value)
+  for (let i = 0; i < all.length; i++) {
+    const b = all[i]
+    const bid = String(b && b.book_id || '')
+    if (!bid || seen.has(bid)) continue
+    out.push(b)
+    seen.add(bid)
+  }
+  return out
+})
+
+const tagFor = (bookId) => {
+  const q = String(query.value || '').trim()
+  if (q) return ''
+  const id = String(bookId || '')
+  if (id && id === String(recentReadingId.value || '')) return '最近阅读'
+  if (id && id === String(recentImportId.value || '')) return '最近导入'
+  return ''
+}
 
 const quote = (v) => {
   if (v === null || v === undefined) return 'NULL'
@@ -98,6 +149,21 @@ const select = (sql) => new Promise((resolve, reject) => {
     })
   } catch (e) { reject(e) }
 })
+
+const loadRecents = async () => {
+  recentReadingId.value = ''
+  recentImportId.value = ''
+  if (!isPlus.value) return
+  try {
+    await ensureDb()
+    const rr = await select(`SELECT book_id FROM reading_state ORDER BY updated_at DESC LIMIT 1`)
+    if (rr && rr[0] && rr[0].book_id) recentReadingId.value = String(rr[0].book_id || '')
+  } catch (_) {}
+  try {
+    const ri = await select(`SELECT book_id FROM books ORDER BY created_at DESC LIMIT 1`)
+    if (ri && ri[0] && ri[0].book_id) recentImportId.value = String(ri[0].book_id || '')
+  } catch (_) {}
+}
 
 const initSchema = async () => {
   if (schemaReady.value) return true
@@ -160,29 +226,37 @@ const loadBooks = async () => {
   loading.value = true
   try {
     await ensureDb()
-    const rows = await select(`SELECT book_id,title,chapter_count,updated_at,source_path FROM books ORDER BY updated_at DESC`)
-    try { console.warn('[myBooks] loadBooks rows', rows && rows.length ? rows[0] : null, Array.isArray(rows) ? rows.length : 0) } catch (_) {}
+    const rows = await select(`SELECT book_id,title,chapter_count,updated_at,created_at,source_path FROM books ORDER BY updated_at DESC`)
     books.value = rows.map(r => ({
       book_id: String(r.book_id || ''),
       title: String(r.title || 'TXT'),
       chapter_count: Number(r.chapter_count || 0),
       updated_at: Number(r.updated_at || 0),
+      created_at: Number(r.created_at || 0),
       source_path: String(r.source_path || '')
     }))
+    await loadRecents()
   } catch (_) {
     books.value = []
+    recentReadingId.value = ''
+    recentImportId.value = ''
   } finally {
     loading.value = false
   }
 }
 
 const refresh = async () => {
-  refreshing.value = true
-  try { await loadBooks() } finally { refreshing.value = false }
+  try { await loadBooks() } catch (_) {}
 }
 
 onShow(() => {
   loadBooks().catch(() => {})
+})
+
+onPullDownRefresh(() => {
+  refresh().finally(() => {
+    try { uni.stopPullDownRefresh() } catch (_) {}
+  })
 })
 
 const goBack = () => {
@@ -346,8 +420,13 @@ const openAndroidImport = () => {
     const v = Date.now()
     const url = `${base}?v=${v}#${v}`
     const wv = plus.webview.create(url, `flow_import_${v}`, { top: '0px', bottom: '0px', background: '#111318' })
+    const backHandler = () => {
+      try { if (wv && wv.close) wv.close('slide-out-right', 180) } catch (_) {}
+    }
+    try { if (plus.key && typeof plus.key.addEventListener === 'function') plus.key.addEventListener('backbutton', backHandler, false) } catch (_) {}
     try {
       wv.addEventListener('close', async () => {
+        try { if (plus.key && typeof plus.key.removeEventListener === 'function') plus.key.removeEventListener('backbutton', backHandler) } catch (_) {}
         let st = null
         try {
           const raw = plus.storage && plus.storage.getItem ? String(plus.storage.getItem(IMPORT_STATUS) || '') : ''
@@ -386,38 +465,63 @@ const openAndroidImport = () => {
 
 const importBook = () => {
   if (!isPlus.value) return
-  try {
-    if (isAndroidPlus()) {
-      openAndroidImport()
-      return
-    }
-  } catch (_) {}
-  uni.navigateTo({ url: '/pages/mobile/components/myBooks/importBook' })
+  openAndroidImport()
 }
 </script>
 
 <style scoped>
 .mz-root{
   width:100%;
-  height:100vh;
+  min-height:100vh;
   background:#111318;
   color:#e2e2e8;
-  overflow:hidden;
+  overflow:visible;
 }
 .mz-main{
   position:relative;
   z-index:10;
-  height:100vh;
 }
 .mz-main-inner{
-  padding:calc(env(safe-area-inset-top, 0px) + 86px) 14px 0;
+  padding:14px 14px 0;
+  box-sizing:border-box;
+}
+.topbar{ margin-top:calc(env(safe-area-inset-top, 0px)); }
+.top-gap{ height:10px; }
+.search{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:10px 0 6px;
+}
+.search-input{
+  flex:1;
+  height:36px;
+  padding:0 14px;
+  border-radius:14px;
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.10);
+  color:rgba(226,226,232,.94);
+  font-size:13px;
+}
+.search-ph{ color:rgba(226,226,232,.40); }
+.search-clear{
+  width:34px;
+  height:34px;
+  line-height:34px;
+  padding:0;
+  border-radius:12px;
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.10);
+  color:rgba(226,226,232,.70);
+  font-size:18px;
 }
 .list{
   display:flex;
   flex-wrap:wrap;
-  margin:-6px -4px;
+  padding:6px 4px 0;
 }
 .cell{
+  position:relative;
   width:33.333333%;
   box-sizing:border-box;
   padding:6px 4px;
@@ -431,6 +535,20 @@ const importBook = () => {
   letter-spacing:.08em;
   margin-top:8px;
   margin-bottom:16px;
+}
+.tag{
+  position:absolute;
+  z-index:2;
+  top:10px;
+  left:10px;
+  padding:4px 8px;
+  border-radius:999px;
+  background:rgba(17,19,24,.72);
+  border:1px solid rgba(255,255,255,.10);
+  color:rgba(226,226,232,.82);
+  font-size:11px;
+  letter-spacing:.06em;
+  backdrop-filter: blur(8px);
 }
 .mz-bottom-space{ height:34px; }
 </style>

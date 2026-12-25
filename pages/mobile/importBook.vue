@@ -15,6 +15,7 @@ const src = ref('')
 const noop = () => {}
 
 const goBack = () => {
+  try { src.value = '' } catch (_) {}
   try {
     uni.navigateBack({
       delta: 1,

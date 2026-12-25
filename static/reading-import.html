@@ -212,19 +212,25 @@
       setPlusReady(false)
       setStatus('初始化中…')
       tryMarkReady()
-      document.addEventListener('plusready', () => { tryMarkReady() }, false)
-      try {
-        if (window.plus && plus.key && typeof plus.key.addEventListener === 'function') {
-          plus.key.addEventListener('backbutton', () => {
-            try {
-              if (plus.webview) {
-                const cur = plus.webview.currentWebview()
-                if (cur && cur.close) { cur.close('slide-out-right', 180); return }
-              }
-            } catch (_) {}
-          }, false)
-        }
-      } catch (_) {}
+      let backBound = false
+      const bindBack = () => {
+        if (backBound) return
+        try {
+          if (window.plus && plus.key && typeof plus.key.addEventListener === 'function') {
+            plus.key.addEventListener('backbutton', () => {
+              try {
+                if (plus.webview) {
+                  const cur = plus.webview.currentWebview()
+                  if (cur && cur.close) { cur.close('slide-out-right', 180); return }
+                }
+              } catch (_) {}
+            }, false)
+            backBound = true
+          }
+        } catch (_) {}
+      }
+      bindBack()
+      document.addEventListener('plusready', () => { tryMarkReady(); bindBack() }, false)
 
       btnPick.addEventListener('click', () => {
         if (!plusReady) { setStatus('初始化中…'); return }

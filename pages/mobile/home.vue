@@ -36,7 +36,7 @@
               <view class="mz-card-ic">
                 <FlowIcon name="edit_note" :size="40" color="#00dbe9" />
               </view>
-              <text class="mz-card-meta">下午 04:20</text>
+              <text class="mz-card-meta">{{ currentTimeText }}</text>
             </view>
             <view class="mz-card-body">
               <text class="mz-card-title">日记</text>
@@ -62,7 +62,7 @@
             </view>
             <view class="mz-card-body">
               <text class="mz-card-title">阅读</text>
-              <text class="mz-card-desc">继续在当前手稿中旅行。剩余 42 页。</text>
+              <text class="mz-card-desc">{{ readingDesc }}</text>
             </view>
             <view class="mz-card-foot">
               <text class="mz-card-ghost">阅读</text>
@@ -105,12 +105,103 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import FlowIcon from '../index/components/FlowIcon.vue'
 import MzBackground from './components/shared/MzBackground.vue'
 import MzBottomNav from './components/shared/MzBottomNav.vue'
 
 const noop = () => {}
+const currentTimeText = ref('')
+const recentReadingTitle = ref('')
+const recentRemainingChapters = ref(null)
+let timeTimer = 0
+
+const DB_NAME = 'flowspace_reading'
+const DB_PATH = '_doc/flowspace_reading.db'
+
+const isPlusDbReady = () => {
+  try { return !!(typeof plus !== 'undefined' && plus.sqlite) } catch (_) {}
+  return false
+}
+
+const openDb = () => new Promise((resolve) => {
+  if (!isPlusDbReady()) { resolve(false); return }
+  try {
+    plus.sqlite.openDatabase({
+      name: DB_NAME,
+      path: DB_PATH,
+      success: () => resolve(true),
+      fail: (e) => {
+        const msg = String((e && e.message) || '')
+        if ((e && Number(e.code) === -1401) || /already/i.test(msg)) { resolve(true); return }
+        resolve(false)
+      }
+    })
+  } catch (_) { resolve(false) }
+})
+
+const select = (sql) => new Promise((resolve, reject) => {
+  if (!isPlusDbReady()) { resolve([]); return }
+  try {
+    plus.sqlite.selectSql({
+      name: DB_NAME,
+      sql,
+      success: (res) => resolve(Array.isArray(res) ? res : []),
+      fail: (e) => reject(e)
+    })
+  } catch (e) { reject(e) }
+})
+
+const fmtNow = () => {
+  const d = new Date()
+  const h = d.getHours()
+  const m = String(d.getMinutes()).padStart(2, '0')
+  let prefix = '凌晨'
+  let hh = h
+  if (h >= 5 && h < 12) prefix = '上午'
+  else if (h >= 12 && h < 18) prefix = '下午'
+  else if (h >= 18) prefix = '晚上'
+  if (h === 0) hh = 12
+  else if (h > 12) hh = h - 12
+  return `${prefix} ${String(hh).padStart(2, '0')}:${m}`
+}
+
+const refreshCurrentTime = () => {
+  currentTimeText.value = fmtNow()
+}
+
+const loadRecentReading = async () => {
+  recentReadingTitle.value = ''
+  recentRemainingChapters.value = null
+  if (!isPlusDbReady()) return
+  try {
+    const ok = await openDb()
+    if (!ok) return
+    const rows = await select(`SELECT b.title,b.chapter_count,rs.chapter_index
+      FROM reading_state rs
+      LEFT JOIN books b ON b.book_id = rs.book_id
+      ORDER BY rs.updated_at DESC
+      LIMIT 1`)
+    const row = rows && rows[0] ? rows[0] : null
+    if (!row) return
+    recentReadingTitle.value = String(row.title || '')
+    const chapterCount = Math.max(0, Number(row.chapter_count) || 0)
+    const chapterIndex = Math.max(0, Number(row.chapter_index) || 0)
+    if (chapterCount > 0) {
+      const remaining = Math.max(0, chapterCount - chapterIndex - 1)
+      recentRemainingChapters.value = remaining
+    }
+  } catch (_) {}
+}
+
+const readingDesc = computed(() => {
+  const title = String(recentReadingTitle.value || '').trim()
+  const remain = recentRemainingChapters.value
+  if (title && remain !== null) return `继续《${title}》的旅程，剩余 ${remain} 章。`
+  if (title) return `继续《${title}》的旅程。`
+  return '继续在当前手稿中旅行。'
+})
 
 const goJournal = () => {
   uni.navigateTo({ url: '/pages/mobile/journal' })
@@ -126,6 +217,19 @@ onMounted(() => {
     const w = Number(sys.windowWidth) || 0
     if (w > 820) uni.reLaunch({ url: '/pages/web/index' })
   } catch (_) {}
+  refreshCurrentTime()
+  loadRecentReading().catch(() => {})
+  timeTimer = setInterval(refreshCurrentTime, 30000)
+})
+
+onShow(() => {
+  refreshCurrentTime()
+  loadRecentReading().catch(() => {})
+})
+
+onUnmounted(() => {
+  if (timeTimer) clearInterval(timeTimer)
+  timeTimer = 0
 })
 </script>
 
@@ -269,7 +373,8 @@ onMounted(() => {
 .mz-card-meta{
   font-size:12px;
   letter-spacing:.1em;
-  opacity:.35;
+  color:rgba(226,226,232,.82);
+  opacity:.82;
 }
 .mz-card-dots{
   display:flex;
@@ -304,7 +409,8 @@ onMounted(() => {
   font-size:48px;
   line-height:1.2;
   font-weight:300;
-  opacity:.09;
+  color:rgba(226,226,232,.24);
+  opacity:.24;
   user-select:none;
 }
 .mz-card-rule{

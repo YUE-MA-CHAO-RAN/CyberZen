@@ -45,23 +45,9 @@
 			"style": {
 				"navigationBarTitleText": "我的图书",
 				"navigationStyle": "custom",
-				"backgroundColor": "#111318"
-			}
-		},
-		{
-			"path": "pages/mobile/importBook",
-			"style": {
-				"navigationBarTitleText": "导入图书",
-				"navigationStyle": "custom",
-				"backgroundColor": "#111318"
-			}
-		},
-		{
-			"path": "pages/mobile/components/myBooks/importBook",
-			"style": {
-				"navigationBarTitleText": "导入图书",
-				"navigationStyle": "custom",
-				"backgroundColor": "transparent"
+				"backgroundColor": "#111318",
+				"enablePullDownRefresh": true,
+				"backgroundTextStyle": "dark"
 			}
 		},
 		{
